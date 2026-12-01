@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Framefold</title>
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="app.js"></script>
+    <script defer src="glass.js"></script>
+  </head>
+  <body>
+    <div class="shell">
+      <aside>
+        <div class="identity">
+          <span class="logo"><i></i><i></i><i></i></span>
+          <div><strong>Framefold</strong><small>Video compressor</small></div>
+        </div>
+        <nav aria-label="Workspace"></nav>
+        <div class="sidebarFoot">
+          <div class="scope" title="Busiest GPU engine across all adapters and applications, sampled once per second">
+            <span>GPU usage</span><span id="rate">—</span>
+          </div>
+          <svg
+            class="graph"
+            viewBox="0 0 180 50"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient id="wave">
+                <stop stop-color="#9be3e3" />
+                <stop offset="1" stop-color="#cac2e7" />
+              </linearGradient>
+            </defs>
+            <path class="grid" d="M0 12H180 M0 30H180 M0 48H180" />
+            <path id="signal" d="" />
+          </svg>
+          <div class="engineTile">
+            <i class="token" data-icon="chip"></i>
+            <div>
+              <strong id="gpu">Local encoder</strong
+              ><small id="enc">Automatic selection</small>
+            </div>
+          </div>
+        </div>
+      </aside>
+      <main>
+        <header>
+          <div>
+            <h1 id="heading">Video &amp; folder compressor</h1>
+            <p id="subtitle">Add media, choose a mode, and compress locally.</p>
+          </div>
+          <span class="version">Framefold <b>1</b></span>
+        </header>
+        <div id="content">
+          <section id="dashboard" class="view">
+            <div class="drop" id="drop">
+              <svg class="art" viewBox="0 0 220 108" aria-hidden="true">
+                <defs>
+                  <linearGradient id="rim" x1="0" x2="1" y2=".6">
+                    <stop stop-color="#90dce1" />
+                    <stop offset=".45" stop-color="#e3f2ed" />
+                    <stop offset=".8" stop-color="#b4add9" />
+                    <stop offset="1" stop-color="#c0d7e8" />
+                  </linearGradient>
+                  <linearGradient id="plate" x2="1" y2="1">
+                    <stop stop-color="#a6eeee" stop-opacity=".28" />
+                    <stop offset=".5" stop-color="#bdd6d6" stop-opacity=".04" />
+                    <stop offset="1" stop-color="#a4b4dc" stop-opacity=".22" />
+                  </linearGradient>
+                </defs>
+                <g
+                  stroke="url(#rim)"
+                  fill="url(#plate)"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                >
+                  <g transform="translate(29 14) rotate(-10 20 22)">
+                    <rect
+                      width="37"
+                      height="44"
+                      y="7"
+                      x="-6"
+                      rx="5"
+                      opacity=".45"
+                    />
+                    <path d="M4 0h21l12 12v30q0 4-4 4H4q-4 0-4-4V4q0-4 4-4Z" />
+                    <path d="M25 2v11h11 M12 18l11 6-11 6Z" fill="none" />
+                  </g>
+                  <g transform="translate(150 20) rotate(10 20 17)">
+                    <path d="M0 12V4q0-3 4-3h12l7 6h17q4 0 4 4v22H0Z" />
+                    <path d="M3 14h41q3 0 2 3l-6 17H-1Z" />
+                  </g>
+                  <g fill="none" stroke-dasharray="2 4" opacity=".72">
+                    <path d="M64 45q17 1 23 18m61-19q-17 0-23 18" />
+                  </g>
+                  <path d="M76 66q33 14 67 0l-26 25v9l-13 5V91Z" />
+                  <ellipse cx="109.5" cy="66" rx="33.5" ry="6.5" />
+                </g>
+              </svg>
+              <h2>Drop videos or folders here</h2>
+              <p>Include an entire folder and its subfolders in one batch.</p>
+              <div class="actions">
+                <button class="glass" data-act="files">
+                  <i data-icon="file"></i>Browse files</button
+                ><button class="glass" data-act="folder">
+                  <i data-icon="folder"></i>Browse folders
+                </button>
+              </div>
+            </div>
+            <div class="modePanel panel">
+              <div class="sectionHead">
+                <h3>Compression mode</h3>
+                <span class="micro"><i data-icon="film"></i> MKV output</span>
+              </div>
+              <div class="modes" role="group" aria-label="Compression mode">
+                <button
+                  data-mode="fast"
+                  class="mode active"
+                  aria-pressed="true"
+                >
+                  <i class="token" data-icon="bolt"></i
+                  ><span
+                    ><b>Fast mode</b
+                    ><small>Finish the batch sooner.</small></span
+                  ><i class="radio"></i></button
+                ><button data-mode="slow" class="mode" aria-pressed="false">
+                  <i class="token" data-icon="layers"></i
+                  ><span
+                    ><b>Max compression</b
+                    ><small>Spend more time reducing file size.</small></span
+                  ><i class="radio"></i>
+                </button>
+              </div>
+            </div>
+            <div class="sectionHead queueHead">
+              <h3>Compression queue <em id="count">0</em></h3>
+              <button class="link" data-view="queue">
+                View queue <i data-icon="arrow"></i>
+              </button>
+            </div>
+            <div id="dashRows"></div>
+          </section>
+          <section id="secondary" class="view" hidden></section>
+        </div>
+        <footer>
+          <button class="glass primary" data-act="start" id="start" disabled>
+            <i data-icon="play"></i>Compress all</button
+          ><button class="glass" data-act="pause" id="pause" disabled>
+            <i data-icon="pause"></i><span>Pause after file</span></button
+          ><button class="glass" data-act="cancel" aria-label="Cancel" title="Cancel" id="cancel" disabled>
+            <i data-icon="stop"></i><span>Cancel</span></button
+          ><span id="status">Ready</span>
+        </footer>
+      </main>
+    </div>
+    <dialog id="dialog"><div id="modal"></div></dialog>
+    <div id="toast" role="status"></div>
+  </body>
+</html>

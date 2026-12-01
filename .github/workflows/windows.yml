@@ -1,0 +1,33 @@
+name: Build and test Framefold
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  media:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: cargo test --locked --bin framefold -- --include-ignored
+  windows:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        target: [x86_64-pc-windows-msvc, i686-pc-windows-msvc, aarch64-pc-windows-msvc]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Build desktop executable
+        run: cargo build --release --locked --bin framefold --target ${{ matrix.target }}
+      - name: Test the running Windows application
+        if: matrix.target == 'x86_64-pc-windows-msvc'
+        run: |
+          python -m pip install playwright
+          python scripts/check_windows.py target/${{ matrix.target }}/release/framefold.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Framefold-${{ matrix.target }}
+          path: target/${{ matrix.target }}/release/framefold.exe
