@@ -1,77 +1,102 @@
-"""Exercise a real WebView2 window and the native multi-file import path on Windows."""
+"""Verify the shipped UI via the Windows accessibility tree and real mouse input."""
 import argparse
 import ctypes
-import json
 import os
 from pathlib import Path
-import socket
 import subprocess
 from tempfile import TemporaryDirectory
 import time
-from urllib.request import ProxyHandler, build_opener
 
-from playwright.sync_api import expect, sync_playwright
+from pywinauto import Desktop, mouse
+
+
+def wait_for(description, check, timeout=35):
+    end = time.monotonic() + timeout
+    last = None
+    while time.monotonic() < end:
+        try:
+            result = check()
+            if result:
+                return result
+        except Exception as exc:
+            last = exc
+        time.sleep(0.25)
+    raise AssertionError(f"Timed out waiting for {description}. Last error: {last}")
 
 
 def smoke(exe):
     user32 = ctypes.windll.user32
-    # Match the app's per-monitor DPI handling when resizing its top-level window.
     user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
-    with TemporaryDirectory() as work, sync_playwright() as pw:
-        files = [Path(work) / f"clip {n}.mp4" for n in range(60)]
-        for path in files:
+    desktop = Desktop(backend="uia")
+    with TemporaryDirectory() as work:
+        paths = [Path(work) / f"clip {n:02}.mp4" for n in range(60)]
+        for path in paths:
             path.write_bytes(b"fixture")
-        with socket.socket() as sock:
-            sock.bind(("127.0.0.1", 0))
-            port = sock.getsockname()[1]
-        url = f"http://127.0.0.1:{port}"
-        env = dict(os.environ, WEBVIEW2_USER_DATA_FOLDER=str(Path(work) / "webview"),
-                   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f"--remote-debugging-port={port}")
-        local = build_opener(ProxyHandler({}))
-        proc = subprocess.Popen([exe, *files], env=env)
+        env = dict(os.environ, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--force-renderer-accessibility")
+        proc = subprocess.Popen([exe, *paths], env=env)
+        window = None
         try:
-            for _ in range(120):
-                if proc.poll() is not None:
-                    raise RuntimeError(f"Desktop process exited with {proc.returncode}")
-                try:
-                    with local.open(url + "/json/version", timeout=1) as response:
-                        debugger = json.load(response)["webSocketDebuggerUrl"]
-                    with local.open(url + "/json/list", timeout=1) as response:
-                        if any("framefold.localhost" in item.get("url", "") for item in json.load(response)):
-                            break
-                    time.sleep(0.5)
-                except OSError:
-                    time.sleep(0.5)
-            else:
-                print(subprocess.run(["tasklist", "/v", "/fi", f"PID eq {proc.pid}"],
-                                     capture_output=True, text=True, errors="replace").stdout)
-                raise RuntimeError("The Framefold WebView2 page never appeared on the test port")
-            browser = pw.chromium.connect_over_cdp(debugger, timeout=15000)
-            pages = browser.contexts[0].pages
-            page = next(p for p in pages if "framefold.localhost" in p.url)
-            expect(page.locator("#count")).to_have_text("60")
-            page.locator("nav [data-view=queue]").click()
-            expect(page.locator("#secondary .row")).to_have_count(60)
-            page.wait_for_function("document.querySelector('#rate').textContent !== '—'")
-            print("Windows GPU counter:", page.locator("#rate").inner_text())
-            user32.FindWindowW.restype = ctypes.c_void_p
-            hwnd = user32.FindWindowW(None, "Framefold  |  Video compressor")
-            assert hwnd, "Framefold window missing"
+            spec = desktop.window(title="Framefold  |  Video compressor")
+            window = wait_for("the Framefold window", spec.wrapper_object)
+            def button(label):
+                return spec.child_window(title=label, control_type="Button").wrapper_object()
+            def start_ready():
+                b = button("Compress all")
+                return b if b.is_enabled() else None
+            wait_for("the imported queue", start_ready)
+            wait_for("60 queued inputs", lambda: spec.child_window(title="60 queued", control_type="Text").exists(timeout=0.5))
+            button("Queue").invoke()
+            wait_for("the queue page", lambda: spec.child_window(title="Compression queue", control_type="Header").exists(timeout=0.5)
+                     or spec.child_window(title="Browse files", control_type="Button").exists(timeout=0.5))
+            window.set_focus()
+
+            def footer_reachable():
+                rect = start_ready().rectangle()
+                mid = rect.mid_point()
+                area = window.rectangle()
+                if not (area.left <= rect.left < rect.right <= area.right and
+                        area.top <= rect.top < rect.bottom <= area.bottom):
+                    return False
+                hit = desktop.from_point(mid.x, mid.y)
+                for _ in range(6):
+                    if hit.element_info.name == "Compress all":
+                        return rect
+                    hit = hit.parent()
+                return False
+
             for width, height in [(900,650), (640,450), (420,390)]:
-                old_width = page.evaluate("innerWidth")
-                assert user32.SetWindowPos(ctypes.c_void_p(hwnd), None, 10, 10, width, height, 0x14)
-                page.wait_for_function("(old) => innerWidth !== old", arg=old_width)
-                assert page.evaluate("""() => {
-                    const c=document.querySelector('#content'), b=document.querySelector('#start');
-                    c.scrollTop=c.scrollHeight;
-                    const rect=b.getBoundingClientRect();
-                    const hit=document.elementFromPoint(rect.x+rect.width/2, rect.y+rect.height/2);
-                    return c.scrollTop>0 && !b.disabled && b.contains(hit) && rect.bottom<=innerHeight;
-                }"""), (width, height)
-            print("Native multi-file import, resize, scrolling and footer hit-test passed.")
+                assert user32.SetWindowPos(ctypes.c_void_p(window.handle), None, 10, 10, width, height, 0x14)
+                wait_for("native resize", lambda: window.rectangle().width() == width)
+                bar = wait_for("the clickable primary button", footer_reachable)
+                bounds = window.rectangle()
+                content = (bounds.right - 65, (bounds.top + bar.top) // 2)
+                mouse.scroll(coords=content, wheel_dist=100)
+                time.sleep(0.5)
+                for _ in range(4):
+                    mouse.scroll(coords=content, wheel_dist=-100)
+                    time.sleep(0.15)
+                wait_for("the visible last file", lambda: spec.child_window(title=paths[-1].name,
+                         control_type="Text").wrapper_object().is_visible())
+                after = wait_for("the button after scrolling", footer_reachable)
+                assert abs(after.top - bar.top) <= 1, (width, height, bar, after)
+                print(f"{width} x {height}: last file and Compress all are reachable", flush=True)
+            print("Passed native batch import and responsive footer checks.", flush=True)
+        except Exception:
+            if window:
+                try:
+                    print("Accessible controls:", [(e.element_info.control_type, e.window_text())
+                          for e in window.descendants()][:100], flush=True)
+                except Exception as err:
+                    print(f"Accessibility diagnostics: {err}", flush=True)
+            raise
         finally:
-            proc.terminate()
-            proc.wait(timeout=20)
+            if window:
+                user32.PostMessageW(ctypes.c_void_p(window.handle), 0x0010, 0, 0)
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], check=False)
+                proc.wait(timeout=10)
 
 
 if __name__ == "__main__":
