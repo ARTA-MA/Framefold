@@ -22,6 +22,27 @@ jobs:
           targets: ${{ matrix.target }}
       - name: Build desktop executable
         run: cargo build --release --locked --bin framefold --target ${{ matrix.target }}
+      - name: Ensure WebView2 Runtime is installed
+        if: matrix.target == 'x86_64-pc-windows-msvc'
+        shell: pwsh
+        run: |
+          $id = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          $keys = "HKLM:/SOFTWARE/WOW6432Node/Microsoft/EdgeUpdate/Clients/$id", "HKCU:/Software/Microsoft/EdgeUpdate/Clients/$id"
+          function Get-RuntimeVersion {
+            foreach ($key in $keys) {
+              $v = (Get-ItemProperty $key -ErrorAction SilentlyContinue).pv
+              if ($v -and $v -ne '0.0.0.0') { return $v }
+            }
+          }
+          if (-not (Get-RuntimeVersion)) {
+            $installer = Join-Path $env:RUNNER_TEMP WebView2Setup.exe
+            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $installer
+            $sig = Get-AuthenticodeSignature $installer
+            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'Unexpected installer signature' }
+            $install = Start-Process $installer -ArgumentList '/silent', '/install' -Wait -PassThru
+            if (-not (Get-RuntimeVersion)) { throw "Runtime missing after setup ($($install.ExitCode))" }
+          }
+          Write-Host "WebView2 runtime $(Get-RuntimeVersion)"
       - name: Test the running Windows application
         if: matrix.target == 'x86_64-pc-windows-msvc'
         run: |
