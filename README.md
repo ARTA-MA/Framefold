@@ -1,4 +1,4 @@
-# Framefold 1
+# Framefold 1.0
 
 A local video and folder compressor for Windows. Drop files or folders into the dashboard, choose Fast or Max compression, then select **Compress all**. Framefold uses your installed FFmpeg and tests encoders on your machine before using them.
 
